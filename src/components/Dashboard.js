@@ -140,7 +140,7 @@ export default function Dashboard({ initialHistory, staleDays = null }) {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans selection:bg-zinc-800 selection:text-white pb-16">
+    <div className="relative overflow-x-clip min-h-screen bg-zinc-950 text-zinc-100 font-sans selection:bg-zinc-800 selection:text-white pb-16">
       {/* Background Subtle Gradients */}
       <div className="absolute top-0 left-0 right-0 h-[500px] bg-gradient-to-b from-zinc-900/60 to-transparent pointer-events-none" />
       <div className="absolute top-[-10%] left-[20%] w-[500px] h-[500px] bg-zinc-900/30 blur-[150px] rounded-full pointer-events-none" />
@@ -345,9 +345,9 @@ export default function Dashboard({ initialHistory, staleDays = null }) {
                   data={filteredHistory}
                   margin={{ top: 10, right: 5, left: -25, bottom: 0 }}
                   onMouseMove={(state) => {
-                    if (state && state.activePayload && state.activePayload.length > 0) {
-                      setSelectedHoverData(state.activePayload[0].payload);
-                    }
+                    // Recharts 3ではactivePayloadが渡されないため、X軸の日付から引く
+                    const hovered = filteredHistory.find((item) => item.date === state?.activeLabel);
+                    if (hovered) setSelectedHoverData(hovered);
                   }}
                   onMouseLeave={() => {
                     // keep showing latest or keep selected
