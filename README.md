@@ -87,11 +87,9 @@ npm start
 
 ---
 
-## 🛠️ `scripts/` について（旧方式・実行しない）
+## 🔁 過去分の計算し直し
 
-`scripts/` には、旧方式の記録を補正するためのスクリプト（`update-history-*.js`、`interpolate-missing-dates.js`）が残っています。
-
-> **注意**: 実行すると、`DRIVE_DIR` にある今の記録が旧方式の値で上書きされます。過去分を計算し直すときは、`fear_and_greed_index_for_jp` で `node scripts/fetchData.js --from YYYY-MM-DD` を実行してください。
+このアプリは表示専用です。過去分を計算し直すときは、`fear_and_greed_index_for_jp` で `node scripts/fetchData.js --from YYYY-MM-DD` を実行してください。
 
 ---
 
@@ -100,13 +98,6 @@ npm start
 ```text
 n225-fear-and-greed-graph/
 ├── public/
-├── scripts/                          # 旧方式の補正スクリプト（実行しない）
-│   ├── env.js                        # .env.local読み込み・DRIVE_DIR解決の共有ローダー
-│   ├── interpolate-missing-dates.js  # 欠損日の補間
-│   ├── update-history-jpx.js         # JPX指標の再取得・更新
-│   ├── update-history-margin.js      # 信用評価損益率の再取得・更新
-│   ├── update-history-prices.js      # 日経平均株価の再取得・更新
-│   └── update-history-vi.js          # 日経VIの再取得・更新
 ├── src/
 │   ├── app/
 │   │   ├── layout.js                 # ルートレイアウト
