@@ -37,24 +37,24 @@ const sentimentColors = {
 
 const indicatorDetails = {
   market_momentum: { label: 'Market Momentum', color: '#f43f5e', desc: '日経平均の125日移動平均線に対する乖離率。' },
-  stock_price_strength: { label: 'Stock Price Strength', color: '#f59e0b', desc: '東証プライムの新高値数と新安値数の比率（個別銘柄の強さ）。' },
-  stock_price_breadth: { label: 'Stock Price Breadth', color: '#10b981', desc: '東証プライムの25日騰落レシオ（市場全体の広がり）。' },
-  margin_trading_sentiment: { label: 'Margin Trading Sentiment', color: '#3b82f6', desc: '個人投資家の心理状態を示す信用評価損益率（国内センチメント）。' },
-  junk_bond_demand: { label: 'Junk Bond Demand', color: '#06b6d4', desc: 'グローバルなリスク選好度を示すハイイールド債ETF(HYG)のトレンド。' },
-  market_volatility: { label: 'Market Volatility', color: '#8b5cf6', desc: 'オプション市場から算出された日経平均VI。数値が低いほど安定。' },
-  safe_haven_demand: { label: 'Safe Haven Demand', color: '#ec4899', desc: '株式の直近20日リターンと安全資産需要の対比。' }
+  stock_price_strength: { label: 'Stock Price Strength', color: '#f59e0b', desc: '時価総額上位1,600銘柄の52週新高値と新安値の比率（直近5日の合計）。' },
+  stock_price_breadth: { label: 'Stock Price Breadth', color: '#10b981', desc: '時価総額上位1,600銘柄の25日騰落レシオ（市場全体の広がり）。' },
+  junk_bond_demand: { label: 'Junk Bond Demand', color: '#06b6d4', desc: 'グローバルなリスク選好度を示す米ハイイールド債ETF(HYG)と米国債ETF(IEF)の比率のトレンド。' },
+  market_volatility: { label: 'Market Volatility', color: '#8b5cf6', desc: '日経平均VIの50日移動平均との差。平均より低いほど点数が高い。' },
+  safe_haven_demand: { label: 'Safe Haven Demand', color: '#ec4899', desc: '日経平均と国内債券ETF(2510)の直近20日リターンの差。' },
+  leveraged_etf_demand: { label: 'Leveraged ETF Demand', color: '#a3e635', desc: '日経レバETF(1570)とダブルインバース(1357)の売買代金のうち、レバETFの割合（5日平均）。' }
 };
 
-export default function Dashboard({ initialHistory }) {
+export default function Dashboard({ initialHistory, staleDays = null }) {
   const [timeframe, setTimeframe] = useState('3M'); // '1M', '3M', 'ALL'
   const [visibleIndicators, setVisibleIndicators] = useState({
     market_momentum: false,
     stock_price_strength: false,
     stock_price_breadth: false,
-    margin_trading_sentiment: false,
     junk_bond_demand: false,
     market_volatility: false,
-    safe_haven_demand: false
+    safe_haven_demand: false,
+    leveraged_etf_demand: false
   });
   const [selectedHoverData, setSelectedHoverData] = useState(null);
   const [showNikkei, setShowNikkei] = useState(true);
@@ -63,9 +63,9 @@ export default function Dashboard({ initialHistory }) {
   const filteredHistory = useMemo(() => {
     if (!initialHistory || initialHistory.length === 0) return [];
     if (timeframe === '1M') {
-      return initialHistory.slice(-30);
+      return initialHistory.slice(-21);
     } else if (timeframe === '3M') {
-      return initialHistory.slice(-90);
+      return initialHistory.slice(-63);
     }
     return initialHistory;
   }, [initialHistory, timeframe]);
@@ -170,6 +170,15 @@ export default function Dashboard({ initialHistory }) {
         </div>
       </header>
 
+      {staleDays !== null && (
+        <div className="relative max-w-7xl mx-auto mt-6 px-4 sm:px-6 lg:px-8 z-10">
+          <p role="alert" className="flex items-center gap-2 rounded-xl border border-rose-800/60 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            データが{staleDays}日間更新されていません。日次の取得が止まっている可能性があります。
+          </p>
+        </div>
+      )}
+
       {/* Dashboard Content Container */}
       <main className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 z-10">
         
@@ -221,6 +230,9 @@ export default function Dashboard({ initialHistory }) {
               )}
               <p className="text-zinc-500 text-xs">
                 Selected Date: <span className="text-zinc-300 font-semibold">{activeHoverData.date}</span>
+                {activeHoverData.missing?.length > 0 && (
+                  <span className="block text-amber-400">{activeHoverData.indicators.length}指標で計算（欠け: {activeHoverData.missing.join('、')}）</span>
+                )}
                 {selectedHoverData && <span className="ml-1 text-zinc-500 font-normal hover:text-white cursor-pointer underline" onClick={() => setSelectedHoverData(null)}>(Reset to Latest)</span>}
               </p>
             </div>
@@ -504,7 +516,7 @@ export default function Dashboard({ initialHistory }) {
                 <Compass className="w-5 h-5 text-zinc-400" />
                 Sentiment Indicators Details
               </h3>
-              <span className="text-xs text-zinc-500">ホバー時の日付 ({activeHoverData.date}) の値</span>
+              <span className="text-xs text-zinc-500">点数は過去1年の中での順位（0〜100）。ホバー時の日付 ({activeHoverData.date}) の値</span>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -565,7 +577,7 @@ export default function Dashboard({ initialHistory }) {
       <footer className="max-w-7xl mx-auto px-6 sm:px-8 mt-16 text-center text-xs text-zinc-600 border-t border-zinc-900 pt-8">
         <p className="flex justify-center items-center gap-1.5 mb-1.5">
           <Info className="w-3.5 h-3.5" />
-          Data sourced from local Fear & Greed index crawler running on Chromebook Linux context (via Yahoo Finance API).
+          Data sourced from the local Fear & Greed Index batch (via Yahoo Finance).
         </p>
         <p>Copyright © {new Date().getFullYear()} N225 Fear & Greed Index Dashboard. Built with Next.js.</p>
       </footer>

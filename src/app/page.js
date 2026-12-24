@@ -4,6 +4,15 @@ import Dashboard from '@/components/Dashboard';
 
 export const dynamic = 'force-dynamic';
 
+// 年末年始の休場（最長で6日空く）では警告を出さない
+const STALE_THRESHOLD_DAYS = 6;
+
+function getStaleDays(latestDate) {
+  if (!latestDate) return null;
+  const days = Math.floor((Date.now() - new Date(`${latestDate}T15:30:00+09:00`).getTime()) / 86400000);
+  return days > STALE_THRESHOLD_DAYS ? days : null;
+}
+
 function getFearAndGreedHistory() {
   const driveDir = process.env.DRIVE_DIR;
   const fallbackDir = path.join(process.cwd(), '../fear_and_greed_index_for_jp/public/log');
@@ -38,6 +47,7 @@ function getFearAndGreedHistory() {
           score: data.score,
           rating: data.rating,
           indicators: data.indicators || [],
+          missing: data.missing || [],
           rawTimestamp: data.timestamp,
           n225Price: data.n225Price
         });
@@ -77,10 +87,11 @@ export default async function Home() {
       rating: item.rating,
       rawTimestamp: item.rawTimestamp,
       indicators: item.indicators,
+      missing: item.missing,
       n225Price: item.n225Price,
       ...indicatorsMap
     };
   });
   
-  return <Dashboard initialHistory={history} />;
+  return <Dashboard initialHistory={history} staleDays={getStaleDays(history.at(-1)?.date)} />;
 }

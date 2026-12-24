@@ -8,7 +8,7 @@
 
 ## プロジェクト概要
 
-日経平均 (Nikkei 225) の「恐怖と強欲指数 (Fear & Greed Index)」の履歴データを可視化する Next.js ダッシュボードアプリケーションです。同ワークスペースの `fear_and_greed_index_for_jp` が生成する日次ログ（`data_YYYYMMDD.json`）を読み込んで時系列チャート化する**表示専用**アプリで、こちら側にもスコア算出用の履歴補完・再取得スクリプトを別途持っています。
+日経平均 (Nikkei 225) の「恐怖と強欲指数 (Fear & Greed Index)」の履歴データを可視化する Next.js ダッシュボードアプリケーションです。同ワークスペースの `fear_and_greed_index_for_jp` が生成する日次ログ（`data_YYYYMMDD.json`）を読み込んで時系列チャート化する**表示専用**アプリです。スコアの計算はすべて `fear_and_greed_index_for_jp` 側で行います。`scripts/` には旧方式の補完スクリプトが残っていますが、**今の記録には使いません**（下記）。
 
 ## コマンド
 
@@ -21,13 +21,9 @@ npm run build
 
 `npm run dev` / `npm run start` は直接 `next` を呼ばず、`run-server.js` 経由で起動する。このスクリプトが `.env.local`（無ければ `.env`）内の `PORT=` を正規表現で抽出し `next dev/start -p <PORT>` として渡す。Next.js自身も`.env.local`を自動読み込みするが、それはCLIのポート決定より後に走るため、ポート番号だけはこの薄いラッパー経由にしている（`ch-cast-reviews-analyzer/frontend/run-server.js` と同じパターン）。`next build` はポート待受を行わないため素通しで `next build` を実行する。
 
-データメンテナンス用スクリプト（`scripts/`、`npm run` には登録されておらず `node scripts/xxx.js` で直接実行する）:
+**`scripts/` の補完スクリプト（`update-history-*.js`、`interpolate-missing-dates.js`）は実行しない。** 旧方式の計算式や補間値で `DRIVE_DIR` の記録を直接上書きするため、今の記録（`version: 3`、過去1年の中での順位）が壊れる。過去分の計算し直しは、`fear_and_greed_index_for_jp` で次を実行する。
 ```bash
-node scripts/update-history-prices.js    # 日経平均の価格履歴をYahoo Financeから再取得してログに反映
-node scripts/update-history-jpx.js       # 騰落レシオ・新高値安値をnikkei225jp.comから再取得
-node scripts/update-history-margin.js    # 信用評価損益率を再取得
-node scripts/update-history-vi.js        # 日経平均VI(ボラティリティ指数)を再取得
-node scripts/interpolate-missing-dates.js  # 欠損日のログを前後日から補間生成
+node scripts/fetchData.js --from YYYY-MM-DD
 ```
 自動テストは設定されていません。
 
@@ -39,7 +35,7 @@ node scripts/interpolate-missing-dates.js  # 欠損日のログを前後日か�
 
 **データソース**: 独自のデータ取得スクリプトは持たず（フェッチ自体は `fear_and_greed_index_for_jp/scripts/fetchData.js` が担当）、`src/app/page.js` の `getFearAndGreedHistory()` が以下の優先順でログディレクトリを探して読み込む:
 1. `driveDir`（環境変数 `DRIVE_DIR` で設定。コード側にデフォルト値は持たない）— 設定されておらず、または存在しないパスの場合は2にフォールバック
-2. `../fear_and_greed_index_for_jp/public/log`（ローカルフォールバック、同階層に `fear_and_greed_index_for_jp` が無いと機能しない）
+2. `../fear_and_greed_index_for_jp/public/log`（**旧方式の記録**。今の記録は `public/log_v2` なので、`DRIVE_DIR` の設定は事実上必須。同階層に `fear_and_greed_index_for_jp` が無いと機能しない）
 
 `DRIVE_DIR` は `.env.local`（`.env.example` をコピーして作成、git管理対象外）で設定する。Next.js側（`page.js`）は自動読み込みされるため追加設定不要だが、`scripts/*.js` は Next.js CLIを経由しない単発実行のため `scripts/env.js`（共有の軽量`.env.local`ローダー、外部ライブラリ非依存）を介して同じ値を取得する。両者ともコード上に本番パスのデフォルト値は埋め込まれていない（環境依存の値をリポジトリに含めない方針）。
 
@@ -49,10 +45,14 @@ node scripts/interpolate-missing-dates.js  # 欠損日のログを前後日か�
 
 **`src/components/Dashboard.js`**（約570行、クライアントコンポーネント）— タイムフレーム切り替え（1M/3M/ALL）、指標の表示/非表示トグル、日経平均株価との重ね描画、ホバー時の詳細表示などを `useState`/`useMemo` で管理する単一の大きめコンポーネント。`sentimentColors` / `indicatorDetails` などの表示用マッピングをここで定義しているため、指標を追加/変更する際は `page.js` のキー正規化ロジックと合わせてここも更新が必要。
 
-**`scripts/*.js`** — いずれも `fear_and_greed_index_for_jp/scripts/fetchData.js` とは独立した、既存ログ（Google Driveディレクトリ内の `data_*.json` 群）を**事後的に上書き・補完**するための単発実行スクリプト群:
-- `update-history-prices.js` / `update-history-jpx.js` / `update-history-margin.js` / `update-history-vi.js` は、既存ログファイルの日付範囲を調べてYahoo Financeまたは `nikkei225jp.com`（`fear_and_greed_index_for_jp/scripts/fetchData.js` と同じ `vm.runInContext()` によるスクレイピング手法）から該当期間のデータを再取得し、各ログファイルの対応フィールドを書き換える。指標の計算式を過去に遡って修正・再計算したい場合に使う想定。
-- `interpolate-missing-dates.js` は、ログファイルが存在しない日付（休日以外の欠損）を前後の値から補間して新規ログファイルを生成する。
-- いずれも `scripts/env.js` 経由で `DRIVE_DIR` を取得する。`DRIVE_DIR`（`.env.local`または環境変数）が未設定の場合、`scripts/env.js` がエラーメッセージを出して `process.exit(1)` する（page.js と異なりローカルフォールバックは持たない）。ローカル開発機で実行する場合は事前に `.env.local` へ `DRIVE_DIR` を設定すること。
+**記録の新しさ** — `page.js` の `getStaleDays()` は、最新の記録が6日（`STALE_THRESHOLD_DAYS`、年末年始の休場を考慮）を超えて古いと日数を返し、`Dashboard.js` が警告を出す。欠けた指標は、各JSONの `missing` をもとにゲージの下に表示する。期間の切り替えは営業日の件数で数える（1M=21件、3M=63件）。
+
+**配信** — Tailscale Serve のサブパスで配信するときは、`.env.production.local` の `NEXT_ASSET_PREFIX` で JS・CSS の取得元を切り替える（`next.config.mjs`。`basePath` は使わない）。この値はビルド時に効くので、変えたら `npm run build` をやり直す。設定したままのビルドをローカルで開くと、JS・CSS は配信先のURLから読み込まれる。
+
+**`scripts/*.js`（旧方式。実行しない）** — 旧計算式の記録を後から上書き・補完するための単発スクリプト。
+- `update-history-prices.js` / `update-history-vi.js` は Yahoo Finance、`update-history-jpx.js` / `update-history-margin.js` は `nikkei225jp.com` からデータを再取得し、記録を書き換える。後者の取得元は robots.txt で自動アクセスが禁止されている。
+- `interpolate-missing-dates.js` は、記録が無い日を前後の値から補間して作る。今の方式では、欠けた値を補間で埋めない。
+- いずれも `scripts/env.js` 経由で `DRIVE_DIR` を取得し、そこにあるファイルへ直接書き込む。
 
 ## ドキュメント
 
